@@ -1,0 +1,3 @@
+window_id,uid,pw_pkt_count,pw_bytes_total,pw_bytes_per_second,pw_pkt_size_mean,pw_pkt_size_std,pw_pkt_size_cv,pw_iat_mean_ms,pw_iat_std_ms,pw_inbound_pkt_ratio,pw_is_quic_confirmed,pw_iat_computable,pw_variability_computable,pw_missing_features,window_bucket,anomaly_score,is_anomaly,threshold,exceeded_features
+e1366e670e5178cc_w0,e1366e670e5178cc,15,9537.0,1907.4,635.8,573.7563196041629,0.9024163567224959,5.0987686429704935,9.528780068431088,0.5333333333333333,True,True,True,,0,218.44496551724137,False,4307.619822413793,
+e1366e670e5178cc_w1,e1366e670e5178cc,9,1181.0,236.2,131.22222222222223,109.57962604628857,0.8350691231300568,11.400967836380005,20.6316718238739,0.5555555555555556,False,True,True,,1,24.095931034482753,False,4307.619822413793,

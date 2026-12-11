@@ -1,0 +1,400 @@
+<!--
+  QUICShield AI — Splunk Dashboard (v2)
+  Place this file at:
+    $SPLUNK_HOME/etc/apps/search/default/data/ui/views/quicshield.xml
+  Or mount via docker-compose volume (already configured in docker-compose.yml).
+
+  Panels:
+    Row 1: Alerts Over Time | Decision Breakdown
+    Row 2: Top Source IPs   | Confidence Score Distribution
+    Row 3: QUIC Abuse Flags | Top SNI Domains in Alerts
+    Row 4: Tier-1 vs Tier-2 Score Correlation | Alert Volume by Hour
+    Row 5: Recent High-Confidence Alerts (table)
+    Row 6: Packet Rate Trend (pw_pkt_count per 5-min span)
+    Row 7: Bytes-per-Second Trend | IAT Distribution
+    Row 8: Baseline Anomaly Score Trend | Normal vs Anomalous Windows
+    Row 9: Baseline Threshold vs Observed Values (table)
+    Row 10: Recent Baseline Events (table)
+-->
+<dashboard version="1.1" theme="dark">
+  <label>QUICShield AI — Security Monitoring Dashboard</label>
+  <description>Encrypted QUIC/HTTP-3 Traffic Fingerprinting | Real-time Security Monitoring + Live Baseline</description>
+
+  <!-- ═══════════════════════════════════════════════════════════════
+       ROW 1 — Alert Overview
+       ═══════════════════════════════════════════════════════════════ -->
+  <row>
+    <panel>
+      <title>Alerts Over Time</title>
+      <chart>
+        <search>
+          <query>
+            index=quicshield sourcetype="quicshield:alert"
+            | timechart span=5m count by decision
+          </query>
+          <earliest>-24h</earliest>
+          <latest>now</latest>
+        </search>
+        <option name="charting.chart">line</option>
+        <option name="charting.chart.stackMode">stacked</option>
+        <option name="charting.legend.placement">bottom</option>
+        <option name="charting.axisTitleX.text">Time</option>
+        <option name="charting.axisTitleY.text">Alert Count</option>
+        <option name="charting.seriesColors">["#5CB85C","#F0AD4E","#D9534F"]</option>
+      </chart>
+    </panel>
+
+    <panel>
+      <title>Decision Breakdown</title>
+      <chart>
+        <search>
+          <query>
+            index=quicshield sourcetype="quicshield:alert"
+            | stats count by decision
+          </query>
+          <earliest>-24h</earliest>
+          <latest>now</latest>
+        </search>
+        <option name="charting.chart">pie</option>
+        <option name="charting.seriesColors">["#5CB85C","#F0AD4E","#D9534F"]</option>
+        <option name="charting.legend.placement">right</option>
+      </chart>
+    </panel>
+  </row>
+
+  <!-- ═══════════════════════════════════════════════════════════════
+       ROW 2 — Source/Destination Context
+       ═══════════════════════════════════════════════════════════════ -->
+  <row>
+    <panel>
+      <title>Top Source IPs by Alert Count</title>
+      <table>
+        <search>
+          <query>
+            index=quicshield sourcetype="quicshield:alert" decision!=Benign
+            | stats count by src_ip, decision
+            | sort -count
+            | head 20
+          </query>
+          <earliest>-24h</earliest>
+          <latest>now</latest>
+        </search>
+        <option name="drilldown">row</option>
+        <format type="color" field="count">
+          <colorPalette type="minMidMax" minColor="#FFFFFF" maxColor="#D9534F"/>
+        </format>
+      </table>
+    </panel>
+
+    <panel>
+      <title>Confidence Score Distribution</title>
+      <chart>
+        <search>
+          <query>
+            index=quicshield sourcetype="quicshield:alert"
+            | eval confidence_bucket=round(confidence,1)
+            | stats count by confidence_bucket
+            | sort confidence_bucket
+          </query>
+          <earliest>-24h</earliest>
+          <latest>now</latest>
+        </search>
+        <option name="charting.chart">column</option>
+        <option name="charting.axisTitleX.text">Confidence Score (rounded to 0.1)</option>
+        <option name="charting.axisTitleY.text">Count</option>
+        <option name="charting.chart.showDataLabels">minmax</option>
+      </chart>
+    </panel>
+  </row>
+
+  <!-- ═══════════════════════════════════════════════════════════════
+       ROW 3 — QUIC Abuse Flags and SNI
+       ═══════════════════════════════════════════════════════════════ -->
+  <row>
+    <panel>
+      <title>QUIC-Specific Abuse Flags</title>
+      <chart>
+        <search>
+          <query>
+            index=quicshield sourcetype="quicshield:alert"
+            | stats count(eval(quic_flags.migration_abuse=1)) as "Migration Abuse",
+                    count(eval(quic_flags.zero_rtt_abuse=1)) as "0-RTT Abuse"
+          </query>
+          <earliest>-24h</earliest>
+          <latest>now</latest>
+        </search>
+        <option name="charting.chart">bar</option>
+        <option name="charting.seriesColors">["#E74C3C","#E67E22"]</option>
+      </chart>
+    </panel>
+
+    <panel>
+      <title>Top SNI Domains in Alerts</title>
+      <chart>
+        <search>
+          <query>
+            index=quicshield sourcetype="quicshield:alert" decision!=Benign sni!="-" sni!=""
+            | stats count by sni
+            | sort -count
+            | head 10
+          </query>
+          <earliest>-24h</earliest>
+          <latest>now</latest>
+        </search>
+        <option name="charting.chart">bar</option>
+        <option name="charting.axisTitleX.text">Alert Count</option>
+      </chart>
+    </panel>
+  </row>
+
+  <!-- ═══════════════════════════════════════════════════════════════
+       ROW 4 — Score Correlation + Hourly Volume
+       ═══════════════════════════════════════════════════════════════ -->
+  <row>
+    <panel>
+      <title>Tier-1 vs Tier-2 Score Correlation</title>
+      <chart>
+        <search>
+          <query>
+            index=quicshield sourcetype="quicshield:alert"
+            | eval t1=round(tier1_score,2), t2=round(tier2_score,2)
+            | stats count by t1, t2
+          </query>
+          <earliest>-24h</earliest>
+          <latest>now</latest>
+        </search>
+        <option name="charting.chart">scatter</option>
+        <option name="charting.axisTitleX.text">Tier-1 Score (XGBoost)</option>
+        <option name="charting.axisTitleY.text">Tier-2 Score (BGMM)</option>
+      </chart>
+    </panel>
+
+    <panel>
+      <title>Alert Volume by Hour of Day</title>
+      <chart>
+        <search>
+          <query>
+            index=quicshield sourcetype="quicshield:alert" decision!=Benign
+            | eval hour=strftime(_time, "%H")
+            | stats count by hour
+            | sort hour
+          </query>
+          <earliest>-7d</earliest>
+          <latest>now</latest>
+        </search>
+        <option name="charting.chart">column</option>
+        <option name="charting.axisTitleX.text">Hour of Day (UTC)</option>
+        <option name="charting.axisTitleY.text">Alert Count</option>
+      </chart>
+    </panel>
+  </row>
+
+  <!-- ═══════════════════════════════════════════════════════════════
+       ROW 5 — Recent High-Confidence Alerts
+       ═══════════════════════════════════════════════════════════════ -->
+  <row>
+    <panel>
+      <title>Recent High-Confidence Alerts (confidence ≥ 0.70)</title>
+      <table>
+        <search>
+          <query>
+            index=quicshield sourcetype="quicshield:alert" decision=Malicious
+            | eval confidence_pct=round(confidence*100,1)."%"
+            | table timestamp, conn_id, src_ip, dst_ip, sni, decision, confidence_pct,
+                     tier1_score, tier2_score, quic_flags.migration_abuse, quic_flags.zero_rtt_abuse,
+                     model_version
+            | sort -timestamp
+            | head 50
+          </query>
+          <earliest>-24h</earliest>
+          <latest>now</latest>
+        </search>
+        <option name="drilldown">row</option>
+        <format type="color" field="decision">
+          <colorPalette type="map">{"Malicious": "#D9534F", "Suspicious": "#F0AD4E", "Benign": "#5CB85C"}</colorPalette>
+        </format>
+      </table>
+    </panel>
+  </row>
+
+  <!-- ROW 6: Live Packet Rate and Bytes/sec Trends -->
+  <row>
+    <panel>
+      <title>Packet Rate Trend (pw_pkt_count, 5-min span)</title>
+      <chart>
+        <search>
+          <query>
+            index=quicshield sourcetype="quicshield:baseline"
+            | timechart span=5m avg(pw_pkt_count) as "Avg Packets/Window",
+                         avg(threshold) as "Anomaly Threshold (approx)"
+          </query>
+          <earliest>-24h</earliest>
+          <latest>now</latest>
+        </search>
+        <option name="charting.chart">line</option>
+        <option name="charting.legend.placement">bottom</option>
+        <option name="charting.axisTitleY.text">Packets per 5-sec Window</option>
+        <option name="charting.seriesColors">["#3498DB","#E74C3C"]</option>
+      </chart>
+    </panel>
+
+    <panel>
+      <title>Bytes/sec Trend</title>
+      <chart>
+        <search>
+          <query>
+            index=quicshield sourcetype="quicshield:baseline"
+            | timechart span=5m avg(pw_bytes_per_second) as "Avg Bytes/sec"
+          </query>
+          <earliest>-24h</earliest>
+          <latest>now</latest>
+        </search>
+        <option name="charting.chart">area</option>
+        <option name="charting.axisTitleY.text">Bytes per Second</option>
+        <option name="charting.seriesColors">["#1ABC9C"]</option>
+      </chart>
+    </panel>
+  </row>
+
+  <!-- ═══════════════════════════════════════════════════════════════
+       ROW 7 — IAT Distribution and Packet Size Variability
+       ═══════════════════════════════════════════════════════════════ -->
+  <row>
+    <panel>
+      <title>Mean IAT Distribution (pw_iat_mean_ms)</title>
+      <chart>
+        <search>
+          <query>
+            index=quicshield sourcetype="quicshield:baseline"
+            | eval iat_bucket=round(pw_iat_mean_ms,0)
+            | stats count by iat_bucket
+            | sort iat_bucket
+          </query>
+          <earliest>-24h</earliest>
+          <latest>now</latest>
+        </search>
+        <option name="charting.chart">column</option>
+        <option name="charting.axisTitleX.text">Mean IAT (ms, rounded)</option>
+        <option name="charting.axisTitleY.text">Window Count</option>
+      </chart>
+    </panel>
+
+    <panel>
+      <title>Packet-Size Variability (pw_pkt_size_cv)</title>
+      <chart>
+        <search>
+          <query>
+            index=quicshield sourcetype="quicshield:baseline"
+            | timechart span=5m avg(pw_pkt_size_cv) as "Avg Coeff of Variation"
+          </query>
+          <earliest>-24h</earliest>
+          <latest>now</latest>
+        </search>
+        <option name="charting.chart">line</option>
+        <option name="charting.axisTitleY.text">Coeff of Variation (pkt size)</option>
+        <option name="charting.seriesColors">["#9B59B6"]</option>
+      </chart>
+    </panel>
+  </row>
+
+  <!-- ═══════════════════════════════════════════════════════════════
+       ROW 8 — Baseline Anomaly Scores
+       ═══════════════════════════════════════════════════════════════ -->
+  <row>
+    <panel>
+      <title>Baseline Anomaly Score Trend</title>
+      <chart>
+        <search>
+          <query>
+            index=quicshield sourcetype="quicshield:baseline"
+            | timechart span=5m max(anomaly_score) as "Max Anomaly Score",
+                         avg(threshold) as "Threshold τ"
+          </query>
+          <earliest>-24h</earliest>
+          <latest>now</latest>
+        </search>
+        <option name="charting.chart">line</option>
+        <option name="charting.legend.placement">bottom</option>
+        <option name="charting.axisTitleY.text">Modified Z-score</option>
+        <option name="charting.seriesColors">["#E67E22","#E74C3C"]</option>
+      </chart>
+    </panel>
+
+    <panel>
+      <title>Normal vs Anomalous Windows (24h)</title>
+      <chart>
+        <search>
+          <query>
+            index=quicshield sourcetype="quicshield:baseline"
+            | eval window_type=if(is_anomaly="True" OR is_anomaly=1,"Anomalous","Normal")
+            | stats count by window_type
+          </query>
+          <earliest>-24h</earliest>
+          <latest>now</latest>
+        </search>
+        <option name="charting.chart">pie</option>
+        <option name="charting.seriesColors">["#5CB85C","#D9534F"]</option>
+        <option name="charting.legend.placement">right</option>
+      </chart>
+    </panel>
+  </row>
+
+  <!-- ═══════════════════════════════════════════════════════════════
+       ROW 9 — Baseline Threshold vs Observed Values
+       ═══════════════════════════════════════════════════════════════ -->
+  <row>
+    <panel>
+      <title>Baseline Threshold vs Observed — Latest Windows</title>
+      <table>
+        <search>
+          <query>
+            index=quicshield sourcetype="quicshield:baseline"
+            | eval is_anomalous=if(is_anomaly="True" OR is_anomaly=1,"YES","no")
+            | eval window_id=coalesce(window_id, uid)
+            | table _time, window_id, pw_pkt_count, pw_bytes_per_second, pw_iat_mean_ms,
+                    pw_pkt_size_cv, anomaly_score, threshold, is_anomalous, exceeded_features
+            | sort -_time
+            | head 50
+          </query>
+          <earliest>-24h</earliest>
+          <latest>now</latest>
+        </search>
+        <option name="drilldown">row</option>
+        <format type="color" field="is_anomalous">
+          <colorPalette type="map">{"YES": "#D9534F", "no": "#5CB85C"}</colorPalette>
+        </format>
+        <format type="color" field="anomaly_score">
+          <colorPalette type="minMidMax" minColor="#5CB85C" midColor="#F0AD4E" maxColor="#D9534F"/>
+        </format>
+      </table>
+    </panel>
+  </row>
+
+  <!-- ═══════════════════════════════════════════════════════════════
+       ROW 10 — Recent Baseline Anomaly Events
+       ═══════════════════════════════════════════════════════════════ -->
+  <row>
+    <panel>
+      <title>Recent Baseline Anomaly Events</title>
+      <table>
+        <search>
+          <query>
+            index=quicshield sourcetype="quicshield:baseline" (is_anomaly="True" OR is_anomaly=1)
+            | eval window_id=coalesce(window_id, uid)
+            | table _time, window_id, anomaly_score, threshold, exceeded_features,
+                    pw_pkt_count, pw_bytes_per_second, pw_iat_mean_ms, pw_pkt_size_cv
+            | sort -_time
+            | head 30
+          </query>
+          <earliest>-24h</earliest>
+          <latest>now</latest>
+        </search>
+        <option name="drilldown">row</option>
+        <format type="color" field="anomaly_score">
+          <colorPalette type="minMidMax" minColor="#F0AD4E" maxColor="#D9534F"/>
+        </format>
+      </table>
+    </panel>
+  </row>
+
+</dashboard>

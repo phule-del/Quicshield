@@ -1,0 +1,49 @@
+# data directories
+data/raw_pcaps/
+data/zeek_logs/
+data/external/
+
+# processed data (large files)
+data/processed/*.parquet
+data/processed/*.pkl
+data/processed/models/
+
+# Logs
+logs/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+.eggs/
+.env
+.venv/
+venv/
+*.egg
+
+# Jupyter
+.ipynb_checkpoints/
+*.ipynb_checkpoints
+
+# IDE
+.vscode/
+.idea/
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Secrets — never commit
+*.env
+secrets.yaml
+config/config.yaml.secret
+
+# Reports (optional — keep figures but not large raw data)
+# reports/figures/*.png  # keep for version control
+reports/alerts_sample.jsonl
+
+# Docker
+.dockerignore

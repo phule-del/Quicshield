@@ -1,0 +1,115 @@
+# ============================================================
+# QUICShield AI — Master Configuration File
+# ============================================================
+# ALL paths, credentials, and tunable parameters live here.
+# Never hardcode any of these values inside src/.
+# See PATHS_TO_CONFIGURE.md for what you MUST change before running.
+# ============================================================
+
+# ── Reproducibility ──────────────────────────────────────────
+random_seed: 42
+
+# ── Directory paths ──────────────────────────────────────────
+paths:
+  raw_pcaps_dir:      "data/raw_pcaps"
+  zeek_logs_dir:      "data/zeek_logs"
+  processed_dir:      "data/processed"
+  visquic_dir:        "data/external/visquic"
+  reports_figures:    "reports/figures"
+  reports_tables:     "reports/tables"
+  reports_dir:        "reports"
+  logs_dir:           "logs"
+  models_dir:         "data/processed/models"
+  geoip_db:           "data/external/GeoLite2-City.mmdb"
+  asn_db:             "data/external/GeoLite2-ASN.mmdb"
+  threat_intel_csv:   "data/external/threat_intel.csv"
+  beta_binomial_state: "data/processed/beta_binomial_state.json"
+  live_baseline_state: "data/processed/live_baseline_state.json"
+  split_indices:      "data/processed/split_indices.json"
+  alerts_sample:      "reports/alerts_sample.jsonl"
+  feature_dictionary: "docs/feature_dictionary.md"
+  zeek_binary:        "zeek"          # or /opt/zeek/bin/zeek
+  tshark_binary:      "tshark"        # /usr/bin/tshark in Docker; Windows fallback: P:\wireshark\tshark.exe
+
+# ── Zeek / capture settings ──────────────────────────────────
+zeek:
+  capture_interface:  "Wi-Fi"          # Change to your NIC name (e.g. Wi-Fi, ens33)
+  capture_duration_s: 60
+  scripts_dir:        "config/zeek_scripts"
+
+# ── Feature engineering ──────────────────────────────────────
+features:
+  # Rolling baseline window for src-host z-score (Tier-2 context)
+  rolling_baseline_hours: 24
+  # Entropy threshold for SNI hostname (above = suspicious)
+  sni_entropy_threshold: 3.5
+
+# ── Model: Tier 1 XGBoost ────────────────────────────────────
+tier1:
+  model_path: "data/processed/models/tier1_xgboost.json"
+  calibrated_model_path: "data/processed/models/tier1_xgboost_calibrated.pkl"
+  # Optuna hyperparameter search
+  n_optuna_trials: 50
+  cv_folds: 5
+  # Class imbalance: "smote" or "scale_pos_weight"
+  imbalance_strategy: "smote"
+  # Train / val / test split ratios
+  train_ratio: 0.60
+  val_ratio:   0.20
+  test_ratio:  0.20
+
+# ── Model: Tier 2 BGMM ───────────────────────────────────────
+tier2:
+  model_dir: "data/processed/models/tier2_bgmm"
+  n_components: 10
+  weight_concentration_prior_type: "dirichlet_process"
+  weight_concentration_prior: 0.01
+  max_iter: 500
+  # Minimum samples to fit a per-org model
+  min_org_samples: 30
+
+# ── Beta-Binomial Fusion ─────────────────────────────────────
+fusion:
+  # Uninformative priors: Beta(1, 1)
+  alpha_init: 1.0
+  beta_init:  1.0
+
+# ── Decision policy thresholds ───────────────────────────────
+decision:
+  # Thresholds calibrated against Beta-Binomial fusion confidence floors:
+  #   Benign     confidence <= 0.333  (p_mal=0, p_sus=0  -> evidence=0.00)
+  #   Suspicious confidence  = 0.400  (p_mal=0, p_sus=1  -> evidence=0.20)
+  #   Malicious  confidence  = 0.500  (p_mal=1, p_sus=0  -> evidence=0.50)
+  # Set thresholds between these floors so each class maps unambiguously.
+  suspicious_threshold:  0.37   # between 0.333 (benign) and 0.400 (suspicious)
+  malicious_threshold:   0.48   # between 0.400 (suspicious) and 0.500 (malicious)
+
+# ── Alerting / SIEM ──────────────────────────────────────────
+alerting:
+  model_version: "1.0.0"
+  # Splunk HEC configuration
+  # Host default: localhost:8088 (mapped via Docker Compose port 8088:8088).
+  # Inside Docker: SPLUNK_HEC_URL env var or container DNS resolves to http://splunk:8088.
+  splunk_hec_url:   "http://localhost:8088/services/collector/event"
+  splunk_hec_token: "quicshield-hec-token-00000000-0000-0000-0000-000000000000"  # NEVER commit real tokens
+  splunk_index:     "quicshield"
+  splunk_sourcetype: "quicshield:alert"
+  # sourcetype used by `quicshield baseline-evaluate --send-to-splunk`
+  splunk_baseline_sourcetype: "quicshield:baseline"
+  # Timeout for HEC requests (seconds)
+  hec_timeout_s: 5
+
+# ── Ablation study ───────────────────────────────────────────
+ablation:
+  variants:
+    A: ["fingerprint"]
+    B: ["behavior"]
+    C: ["fingerprint", "behavior"]
+    D: ["fingerprint", "behavior", "network_context"]
+  # Fixed recall threshold for FPR reporting
+  fixed_recall_threshold: 0.90
+
+# ── Logging ──────────────────────────────────────────────────
+logging:
+  level: "INFO"
+  log_file: "logs/quicshield.log"

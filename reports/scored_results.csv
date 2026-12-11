@@ -1,0 +1,2 @@
+uid,decision,confidence,tier1_score,p_malicious,p_suspicious,tier2_score,quic_migration_flag,quic_zero_rtt_flag,src_ip,dst_ip,src_port,dst_port,sni
+CUTb8J3IGzcOnE19kc,Benign,0.3333333333333333,0.0,0.0,0.0,0.0,0,0,,,0,443,

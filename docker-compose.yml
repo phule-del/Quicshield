@@ -1,0 +1,64 @@
+version: "3.9"
+
+services:
+  # ── QUICShield Application ─────────────────────────────────────────────────
+  quicshield:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: quicshield_app
+    volumes:
+      - ./data:/app/data
+      - ./config:/app/config
+      - ./reports:/app/reports
+      - ./logs:/app/logs
+    environment:
+      - QUICSHIELD_CONFIG=/app/config/config.yaml
+      - TSHARK_BINARY=/usr/bin/tshark
+      - SPLUNK_HEC_URL=http://splunk:8088/services/collector/event
+    networks:
+      - quicshield_net
+    depends_on:
+      splunk:
+        condition: service_healthy
+    command: >
+      sh -c "quicshield score --dry-run && quicshield alert --dry-run"
+    restart: "no"
+
+  # ── Splunk SIEM ────────────────────────────────────────────────────────────
+  splunk:
+    image: splunk/splunk:latest
+    container_name: quicshield_splunk
+    environment:
+      - SPLUNK_GENERAL_TERMS=--accept-sgt-current-at-splunk-com
+      - SPLUNK_START_ARGS=--accept-license
+      - SPLUNK_PASSWORD=changeme123!
+      - SPLUNK_HEC_TOKEN=quicshield-hec-token-00000000-0000-0000-0000-000000000000
+      - SPLUNK_HEC_SSL=false
+      - SPLUNK_HOME_OWNERSHIP_ENFORCEMENT=false
+    ports:
+      - "8000:8000"
+      - "8088:8088"
+      - "9997:9997"
+    volumes:
+      - splunk_etc:/opt/splunk/etc
+      - splunk_data:/opt/splunk/var
+      - ./docs/splunk_dashboard.xml:/opt/splunk/etc/apps/search/default/data/ui/views/quicshield.xml:ro
+      - ./config/default.yml:/tmp/defaults/default.yml:ro
+    networks:
+      - quicshield_net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/en-US/account/login"]
+      interval: 30s
+      timeout: 10s
+      retries: 10
+      start_period: 120s
+    restart: unless-stopped
+
+networks:
+  quicshield_net:
+    driver: bridge
+
+volumes:
+  splunk_etc:
+  splunk_data:
